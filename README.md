@@ -48,26 +48,15 @@ ZMK main / Zephyr 4.1 上。
   revision: v0.3.0            # 主线发行版，自带 ZMK Studio + 物理布局
   import: app/west.yml
 - name: kb_zmk_ps2_mouse_trackpoint_driver
-  remote: badjeff             # 主线化的 PS/2 TrackPoint 驱动
-  revision: 05b309d995bf9a7edcdc9cf641d5a2f20ce83fa1
+  remote: infused-kim         # PS/2 TrackPoint 驱动上游 main
+  revision: main
 ```
 
-这个 PS/2 模块的 `src/mouse/input_listener_ps2.c` 要 include
-`zmk/mouse/types.h` 和 `zmk/mouse/hid.h`。这两个头来自
-**ZMK PR #2027**，而那个 PR **已关闭、从未合并** —— 所以它在任何 ZMK 发行版和
-ZMK mainline 里都不存在（只有 `infused-kim/zmk` 的 PR 分支有，而那条线没有
-Studio）。
-
-解法：本仓库自己作为 ZMK module（`zephyr/module.yml`）提供两个**兼容垫片头**：
-
-```
-include/zmk/mouse/types.h   ->  #include <zmk/hid.h>
-include/zmk/mouse/hid.h     ->  #include <zmk/hid.h>
-```
-
-模块实际只用到 `zmk_hid_mouse_button_press/release`、`zmk_hid_mouse_movement_set`、
-`zmk_hid_mouse_scroll_set`，这些在 v0.3.0 的 `zmk/hid.h` 里都有，所以转发即可。
-好处是**驱动模块本身零改动**，`west update` 之后依然好用。
+上游 `main` 分支已直接适配主线 `zmk,input-listener`（不再有旧的
+`zmk,input-listener-ps2` 和 `src/mouse/input_listener_ps2.c`），并通过 Zephyr 版本判断
+同时兼容 ZMK v0.3（Zephyr 3.5）与 ZMK main（Zephyr 4.1）。因此原先为 badjeff fork
+提供的 `zmk/mouse/types.h`、`zmk/mouse/hid.h` 兼容垫片头已删除；驱动模块本身零改动，
+`west update` 后直接使用上游修复与 `zip_temp_layer_delayed`（`require-movement-ms`）。
 
 **2. RGB 状态指示灯移植回本仓库**
 
@@ -106,11 +95,10 @@ Kconfig 开关仍在 `boards/shields/alleindrach/Kconfig.defconfig` 里（fork �
 
 做法（都在 `config/include/mouse_tp.dtsi`）：
 
-1. 驱动模块自带的 listener（`zmk,input-listener-ps2`）设成 `status = "disabled"` ——
-   它的 binding 只有 `device / xy-swap / x-invert / y-invert / scale-* /
-   layer-toggle*`，**完全没有滚动能力**；
-2. 改用主线的 `zmk,input-listener` 接同一个 `&mouse_ps2`，并用处理器复原原来 listener 的功能：
-   - `layer-toggle` → `zip_temp_layer MOUSE_TP 150`（移动时自动上 TP 层，停 150ms 撤下）
+1. shield 里预留的 `mouse_ps2_input_listener`（现也改用主线 `zmk,input-listener`）
+   保持 `status = "disabled"`；
+2. 自己声明 `trackpoint_listener`（`zmk,input-listener`）接同一个 `&mouse_ps2`，并用处理器实现：
+   - 自动 TP 层 → `zip_temp_layer_delayed MOUSE_TP 150`（连续移动 ≥250ms 才激活，停 150ms 撤下，防键间误触；把 `require-movement-ms` 设为 0 即恢复一动就激活）
    - `y-invert` → `zip_xy_transform (INPUT_TRANSFORM_Y_INVERT)`
 3. 再加两个只对某一层生效的子节点：
 
@@ -161,9 +149,9 @@ TP 层只在指点杆移动时才激活（150ms 超时），所以想不碰指�
   scaler 之间即可（`zip_scroll_transform` 是取负，加/删它就是换方向）。
 * **横向滚动** —— 已关闭（见上面的「乘 0」）。想开回来就把 `<&zip_x_scaler 0 1>` 这一行删掉。
 
-差异：原 `layer-toggle-delay-ms = <150>`（要求先移动 150ms 才激活层）在 `zip_temp_layer`
-里没有对应项，现在是「一动就激活」。想避免打字后误触发，可以给它加
-`require-prior-idle-ms = <150>;`。
+防误触：上游驱动的 `zip_temp_layer_delayed` 提供 `require-movement-ms = <250>`，
+要求连续移动 250ms 才上 `MOUSE_TP` 层（两个输入事件间隔超过 200ms 会重新计时）；
+也可再配合 `require-prior-idle-ms`。想恢复「一动就激活」，把 `require-movement-ms` 改为 0。
 
 ### Snipe 层（指点杆精调）
 
@@ -352,9 +340,9 @@ make clean        # 删掉 build/
   “Console / logging transport”。
 * `ws2812@1` 的 unit-address 警告是原仓库就有的（`reg = <0>` 与 `@1` 不一致），
   不影响功能，本次未改动。
-* 自动鼠标图层（指点杆一动就激活 `MOUSE_TP` 层）是保留的，但**已改由主线 listener 实现**：
-  模块自带的 `zmk,input-listener-ps2` 被 `status = "disabled"`，等价效果来自
-  `zip_temp_layer MOUSE_TP 150`（见「滚动模式」一节）。
+* 自动鼠标图层（指点杆移动时激活 `MOUSE_TP` 层）是保留的，但**已改由主线 listener 实现**：
+  shield 的 `mouse_ps2_input_listener` 保持 `status = "disabled"`，效果来自
+  `zip_temp_layer_delayed MOUSE_TP 150` + `require-movement-ms = <250>`（见「滚动模式」一节）。
 * TP Set 层（层 4）的调参键位见「TP Set 层」一节；它的入口是 TP 层第 1 排第 1 键的
   `&mo MOUSE_TP_SET`。Snipe 层的入口是同一排第 7 键的 `&mo SNIPE`。
 * 固件占用：FLASH 242,852 B / 792 KB（29.9%），RAM 74,402 B / 256 KB（28.4%）；
@@ -403,28 +391,17 @@ a separate piece of work.
   revision: v0.3.0            # mainline release, has ZMK Studio + physical layouts
   import: app/west.yml
 - name: kb_zmk_ps2_mouse_trackpoint_driver
-  remote: badjeff             # mainline-oriented PS/2 TrackPoint driver
-  revision: 05b309d995bf9a7edcdc9cf641d5a2f20ce83fa1
+  remote: infused-kim         # upstream PS/2 TrackPoint driver
+  revision: main
 ```
 
-The module's `src/mouse/input_listener_ps2.c` includes `zmk/mouse/types.h` and
-`zmk/mouse/hid.h`. Those headers come from **ZMK PR #2027**, which was
-**closed and never merged** — so they exist in no ZMK release and not in ZMK
-mainline either (only `infused-kim/zmk`'s PR branch carries them, and that line
-has no Studio).
-
-Fix: this repo is itself a ZMK module (`zephyr/module.yml`) and supplies two
-**shim headers**:
-
-```
-include/zmk/mouse/types.h   ->  #include <zmk/hid.h>
-include/zmk/mouse/hid.h     ->  #include <zmk/hid.h>
-```
-
-The module only actually uses `zmk_hid_mouse_button_press/release`,
-`zmk_hid_mouse_movement_set`, `zmk_hid_mouse_scroll_set`, all of which live in
-v0.3.0's `zmk/hid.h`, so forwarding is enough. The upside is that the **driver
-module stays completely unmodified**, so `west update` keeps working.
+Upstream `main` feeds mainline's `zmk,input-listener` directly (no more
+`zmk,input-listener-ps2` or `src/mouse/input_listener_ps2.c`), and uses Zephyr
+version checks to support both ZMK v0.3 (Zephyr 3.5) and ZMK main (Zephyr 4.1).
+The `zmk/mouse/types.h` and `zmk/mouse/hid.h` shim headers previously needed for
+the badjeff fork have been removed; the **driver module stays completely
+unmodified**, with upstream fixes and `zip_temp_layer_delayed`
+(`require-movement-ms`) available directly.
 
 **2. RGB status indicators ported back**
 
@@ -465,12 +442,12 @@ own module fork and does not exist in mainline. Mainline has a cleaner route tho
 
 How it works (all in `config/include/mouse_tp.dtsi`):
 
-1. The driver module's own listener (`zmk,input-listener-ps2`) is set to
-   `status = "disabled"` — its binding only offers `device / xy-swap / x-invert /
-   y-invert / scale-* / layer-toggle*`, i.e. **no scrolling at all**.
-2. Mainline's `zmk,input-listener` takes over the same `&mouse_ps2` device and
-   processors reproduce what the module listener did:
-   - `layer-toggle` -> `zip_temp_layer MOUSE_TP 150` (auto TP layer while moving)
+1. The shield's reserved `mouse_ps2_input_listener` (now also mainline's
+   `zmk,input-listener`) stays `status = "disabled"`.
+2. Our own `trackpoint_listener` (`zmk,input-listener`) takes over the same
+   `&mouse_ps2` device with processors:
+   - auto TP layer -> `zip_temp_layer_delayed MOUSE_TP 150` with
+     `require-movement-ms = <250>` (set to 0 for first-movement activation)
    - `y-invert` -> `zip_xy_transform (INPUT_TRANSFORM_Y_INVERT)`
 3. Two child nodes make the remapping layer-conditional:
 
@@ -525,10 +502,10 @@ Tuning:
   (the transform negates the value, so adding/removing that line is the whole toggle).
 * **Horizontal** — off (see above). Delete the `<&zip_x_scaler 0 1>` entry to bring it back.
 
-Caveat: the module's `layer-toggle-delay-ms = <150>` (the stick had to move for 150ms
-before the layer activated) has no counterpart in `zip_temp_layer`; the layer now turns
-on with the first movement event. Add `require-prior-idle-ms = <150>;` if you want to
-stop the layer popping up right after typing.
+Anti-bump: the upstream driver's `zip_temp_layer_delayed` adds
+`require-movement-ms = <250>` — the stick must move continuously for 250ms before
+`MOUSE_TP` activates (a >200ms gap between input events restarts the movement).
+Set it to 0 to restore first-movement activation, or add `require-prior-idle-ms`.
 
 ### The Snipe layer (fine pointing)
 
@@ -745,9 +722,10 @@ The layout preview comes from
 * The `ws2812@1` unit-address warning is pre-existing (`reg = <0>` vs `@1`); it is
   harmless and was left alone.
 * Automatic mouse layer (TrackPoint movement activates the `MOUSE_TP` layer) is kept,
-  but it is now driven by **mainline's listener**: the module's own
-  `zmk,input-listener-ps2` is `status = "disabled"` and `zip_temp_layer MOUSE_TP 150`
-  does the equivalent job (see the scroll section).
+  but it is now driven by **mainline's listener**: the shield's
+  `mouse_ps2_input_listener` is `status = "disabled"` and
+  `zip_temp_layer_delayed MOUSE_TP 150` + `require-movement-ms = <250>` does the
+  equivalent job (see the scroll section).
 * The TP Set layer (layer 4) — which keys tune what — is documented in "The TP Set layer"
   above; it is entered with `&mo MOUSE_TP_SET` on the first key of the TP layer's top row.
   The Snipe layer is entered with `&mo SNIPE` on the 7th key of that same row.

@@ -5,8 +5,7 @@
 # picked up automatically both in CI and in local builds.
 #
 # It currently provides:
-#   * `include/` — compatibility shim headers for the pinned PS/2 TrackPoint
-#     module (see `include/zmk/mouse/`)
+#   * `include/` — headers for the RGB status-indicator subsystem
 #   * `src/rgb_indicators.c` + `src/behaviors/behavior_rgb_indicators.c` — the
 #     RGB status-indicator subsystem ported back from the alleindrach zmk-ps2
 #     fork (the `zmk,rgb-indicators` driver behind `chosen { zmk,indicators }`)

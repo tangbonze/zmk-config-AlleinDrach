@@ -13,29 +13,29 @@
 #      revision the old fork used, so the Bluetooth stack, the OLED and the RGB
 #      underglow behave exactly as before — only ZMK's own code moves forward.
 #
-#   2. The PS/2 TrackPoint driver comes from badjeff's maintained port of
-#      infused-kim's `kb_zmk_ps2_mouse_trackpoint_driver`. The old fork pulled
-#      it in through its own `app/west.yml`; now that the mouse/pointing PR is
-#      in mainline ZMK, the module is used directly.
+#   2. The PS/2 TrackPoint driver comes directly from upstream
+#      `infused-kim/kb_zmk_ps2_mouse_trackpoint_driver` (`main`), which supports
+#      both ZMK v0.3 (Zephyr 3.5) and ZMK main (Zephyr 4.1) and provides
+#      `zip_temp_layer_delayed` (`require-movement-ms`) for anti-bump activation.
+#      The old fork pulled it in through its own `app/west.yml`; now that the
+#      mouse/pointing PR is in mainline ZMK, the module is used directly.
 #
-# Bumping these: raise `zmk` first, then move the driver to a revision that
-# matches its Zephyr line (badjeff's `26bdf2d`+ is the Zephyr 4.1 line).
+# Bumping these: keep `zmk` and the driver on compatible Zephyr lines. Upstream
+# `main` handles both Zephyr 3.5 and 4.1 via version checks.
 manifest:
   version: 1.2
   remotes:
     - name: zmkfirmware
       url-base: https://github.com/zmkfirmware
-    - name: badjeff
-      url-base: https://github.com/badjeff
+    - name: infused-kim
+      url-base: https://github.com/infused-kim
   projects:
     - name: zmk
       remote: zmkfirmware
       revision: v0.3.0
       import: app/west.yml
 
-    # PS/2 mouse / TrackPoint driver. Pinned to the last revision from *before*
-    # badjeff's "fix build for zephyr 4.1" commit, because this branch builds on
-    # Zephyr 3.5.
+    # PS/2 mouse / TrackPoint driver (upstream main, compatible with Zephyr 3.5).
     - name: kb_zmk_ps2_mouse_trackpoint_driver
-      remote: badjeff
-      revision: 05b309d995bf9a7edcdc9cf641d5a2f20ce83fa1
+      remote: infused-kim
+      revision: main

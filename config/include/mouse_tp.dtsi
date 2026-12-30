@@ -73,37 +73,45 @@
     // Mainline ZMK's input processors (`zip_temp_layer`, `zip_xy_transform`,
     // `zip_xy_to_scroll_mapper`, ...) are not pulled in by `behaviors.dtsi`, so
     // include them here -- only when the TrackPoint is actually built.
+    // `temp_layer_delayed.dtsi` comes from the upstream PS/2 driver module.
     #include <input/processors.dtsi>
+    #include <input/processors/temp_layer_delayed.dtsi>
     #include <dt-bindings/zmk/input_transform.h>
+
+    // Give `&mms` a readable name in ZMK Studio's behavior picker.
+    &mms {
+      display-name = "TP Setting";
+    };
 
    /*
     * Input Listener Config
     *
-    * This uses mainline ZMK's `zmk,input-listener` instead of the driver
-    * module's `zmk,input-listener-ps2` (which is disabled further down).
+    * Upstream `infused-kim/kb_zmk_ps2_mouse_trackpoint_driver` (main) feeds
+    * ZMK mainline's `zmk,input-listener` directly, so we define our own
+    * `trackpoint_listener` node and leave the shield's `mouse_ps2_input_listener`
+    * disabled further down (enabling both would report every movement twice).
     *
-    * Reason: the module's listener binding only offers
-    * `device / xy-swap / x-invert / y-invert / scale-multiplier /
-    *  scale-divisor / layer-toggle / layer-toggle-*-ms` -- there is no way to
-    * turn stick movement into wheel scrolling. Mainline's listener runs
-    * `input-processor`s and supports per-layer overrides, which is exactly what
-    * a "hold a key, then move the TrackPoint to scroll" mode needs.
+    * Mainline's listener runs `input-processor`s and supports per-layer
+    * overrides, which is what makes "hold a key, then move the TrackPoint to
+    * scroll" possible:
+    *   auto TP layer           -> `zip_temp_layer_delayed` (layer, timeout-ms)
+    *   y-invert                -> `zip_xy_transform`      (INPUT_TRANSFORM_Y_INVERT)
+    *   scale-multiplier/divisor -> `zip_xy_scaler`        (mul, div) [snipe: 1/4]
     *
-    * Everything the module listener did is reproduced with processors:
-    *   layer-toggle             -> `zip_temp_layer`   (layer, timeout-ms)
-    *   y-invert                 -> `zip_xy_transform` (INPUT_TRANSFORM_Y_INVERT)
-    *   scale-multiplier/divisor -> `zip_xy_scaler`    (mul, div)  [used by snipe: 1/4]
+    * `zip_temp_layer_delayed` (from the upstream driver module) adds
+    * `require-movement-ms`: the stick must move continuously for 250ms before
+    * the TP layer activates, so bumping the stick between keys while typing
+    * does not turn the thumb keys into mouse buttons. Set it to 0 to restore
+    * the original first-movement activation.
     *
     * On top of the base chain there are two per-layer overrides further down:
     *   `scroll` (`&mo SCROLL`)  converts stick travel into wheel notches
     *   `snipe`  (`&mo SNIPE`)   quarters the pointer speed for fine positioning
-    *
-    * Difference: the module's `layer-toggle-delay-ms` (how long the stick had to
-    * move before the layer activated) has no equivalent -- the layer now turns on
-    * with the first movement event. If you would rather avoid the layer popping
-    * up right after typing, give the processor's node a
-    * `require-prior-idle-ms = <150>;` property.
     */
+
+    &zip_temp_layer_delayed {
+      require-movement-ms = <250>;
+    };
 
     / {
       trackpoint_listener: trackpoint_listener {
@@ -113,10 +121,9 @@
         input-processors =
             // Automatically activate the TP layer while the stick moves, and
             // deactivate it 150ms after the last movement.
-            <&zip_temp_layer MOUSE_TP 150>,
+            <&zip_temp_layer_delayed MOUSE_TP 150>,
 
-            // Adjust pointing device axes (was `y-invert;` on the module
-            // listener). Add INPUT_TRANSFORM_X_INVERT and/or
+            // Adjust pointing device axes. Add INPUT_TRANSFORM_X_INVERT and/or
             // INPUT_TRANSFORM_XY_SWAP here if you ever need them.
             <&zip_xy_transform (INPUT_TRANSFORM_Y_INVERT)>;
 
@@ -250,7 +257,7 @@
       // Clicking by pressing harder on the stick.
       // Official state is OFF: the spec's `ptson` bit (E2 47 2C 01) defaults to
       // 0, and the driver only enables the feature when you ask for it here.
-      // Not every module implements it (badjeff's T430 does, his newer T460s
+      // Not every module implements it (upstream's T430 does, the newer T460s
       // does not).
       //
       // The official `thr` (Z force required to trigger a press/release,
@@ -312,10 +319,9 @@
       status = "okay";
     };
 
-    // Disabled on purpose: mainline ZMK's `zmk,input-listener`
-    // (`trackpoint_listener` above) consumes the TrackPoint instead, so that
-    // scroll-on-layer is possible. Enabling this too would make every movement
-    // report twice.
+    // Disabled on purpose: our `trackpoint_listener` above consumes the
+    // TrackPoint instead, so that scroll-on-layer is possible. Enabling this
+    // shield-provided listener too would make every movement report twice.
     &mouse_ps2_input_listener {
       status = "disabled";
     };
