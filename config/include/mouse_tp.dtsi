@@ -79,6 +79,10 @@
     #include <dt-bindings/zmk/input_transform.h>
 
     // Give `&mms` a readable name in ZMK Studio's behavior picker.
+    // The `tp-*` lines in `&mouse_ps2` below are commented out on purpose so
+    // adjustments made with `&mms` (TP Set layer) are restored from flash on
+    // boot; uncomment any of them to pin that setting to the official value
+    // instead (at the cost of `&mms` changes not persisting for that setting).
     &mms {
       display-name = "TP Setting";
     };
@@ -202,7 +206,7 @@
     *  Official ("factory") TrackPoint feel -- 官方出厂手感
     * --------------------------------------------------------------------
     *
-    * The three values pinned below are the power-on defaults from the IBM
+    * The three values documented below are the power-on defaults from the IBM
     * "TrackPoint System Version 4.0 Engineering Specification" (YKT3Eext,
     * IBM Corp. 1999), sections 2.4.19.3 / 2.4.19.4 -- i.e. what a genuine
     * ThinkPad TrackPoint is set to when it leaves the factory:
@@ -219,18 +223,22 @@
     *   inertia   E2 81 4D XX   x"06" =   6   scaling of the negative-inertia
     *                                        (braking) algorithm
     *
-    * Why write them down instead of leaving the TrackPoint alone: the spec
-    * states for all three that the value "is not affected by a reset (x"FF")
-    * or set default (x"F6") command". They live in the TrackPoint's own NVRAM,
-    * so a module whose settings have drifted -- or one a vendor re-flashed with
-    * different values -- keeps the off-spec feel forever; the driver's
-    * power-on reset cannot bring them back. Writing them from the device tree
-    * re-programmes the TrackPoint to the official feel on every boot.
+    * Why know them: the spec states for all three that the value "is not
+    * affected by a reset (x"FF") or set default (x"F6") command". They live in
+    * the TrackPoint's own NVRAM, so a module whose settings have drifted -- or
+    * one a vendor re-flashed with different values -- keeps the off-spec feel
+    * forever; the driver's power-on reset cannot bring them back. Uncommenting
+    * the lines below re-programmes the TrackPoint to the official feel on every
+    * boot.
     *
-    * Trade-off: with a value present here, the driver refuses to restore that
-    * setting from flash (it logs "Not restoring runtime settings ..."), so
-    * tweaks made with the TP Set layer (`&mms`) only last until the next boot.
-    * Delete the line of whichever setting you want to tune persistently.
+    * Current state: all three are commented out on purpose so that adjustments
+    * made with `&mms` (TP Set layer, see above) are restored from flash on boot
+    * and persist across reboots. Uncomment a line to pin that one setting to
+    * the official value instead -- with a value present in the DT, the driver
+    * refuses to restore that setting from flash ("Not restoring runtime
+    * settings ..."), so `&mms` changes to it only last until the next boot.
+    * `U_MSS_RESET` writes the driver's hard-coded *_DEFAULT constants (the same
+    * numbers as the official values), not the DT lines.
     *
     * Note: these are the values for the TrackPoint's OWN transfer function. The
     * pointer-side processors in `trackpoint_listener` above (temp layer, snipe
@@ -242,16 +250,19 @@
 
       // Official default: x"80" (128) -> scale factor 1.00, no gain applied on
       // top of the raw force reading.
-      tp-sensitivity = <128>;
+      // Commented out so `&mms` sensitivity tuning persists in flash.
+      // tp-sensitivity = <128>;
 
       // Official default: x"61" (97). Raise this for a faster top end on a
       // HiDPI screen -- the documented 97 assumes 1024x768 with 2x driver
       // acceleration.
-      tp-val6-upper-speed = <97>;
+      // Commented out so `&mms` upper-speed tuning persists in flash.
+      // tp-val6-upper-speed = <97>;
 
       // Official default: x"06" (6). Larger values brake harder: the cursor
       // stops sooner (and snaps back more) when you let go.
-      tp-neg-inertia = <6>;
+      // Commented out so `&mms` negative-inertia tuning persists in flash.
+      // tp-neg-inertia = <6>;
 
 
       // Clicking by pressing harder on the stick.

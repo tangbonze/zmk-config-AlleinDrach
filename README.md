@@ -21,7 +21,7 @@ lives on the `studio` branch.
 | RGB 状态指示灯（Caps/Num、BLE、图层） | ✅ 从 fork 移植回本仓库 |
 | 滚动模式（原 `&mmm`） | ✅ 用主线 `zmk,input-listener` 的按层重映射实现，按住 TP 层的键再推指点杆即可滚动；横向已关闭、垂直方向已对调、速度 1/16（见下） |
 | Snipe 精调层 | ✅ 层 6，入口是 TP 层 `Y` 键的 `&mo SNIPE`，按住把指点杆降到 1/4 速（见下） |
-| 指点杆手感 | ✅ 按 IBM《TrackPoint System Version 4.0》的出厂值钉死：灵敏度 128 / 上平台速度 97 / 负惯性 6（见「指点杆手感：官方出厂值」） |
+| 指点杆手感 | ✅ 官方出厂值（灵敏度 128 / 上平台速度 97 / 负惯性 6）作为注释写在 DT 里，默认不钉死，让 TP Set 层的 `&mms` 调参掉电保存（见「指点杆手感：官方出厂值」） |
 | USB 日志 | ❌ 已关闭（USB 只暴露一个串口，见「注意事项」） |
 | TP Set 层（指点杆运行时调参） | ✅ 保留，入口是 TP 层第 1 排第 1 键的 `&mo MOUSE_TP_SET`；修正了上游「最高速度加档」被写成减档的问题（见「TP Set 层」） |
 | 自定义 `macros` / hold-tap | ❌ 已整体移除 —— 在线 Keymap Editor 不认 `macros`，引用它们的那 15 个 hold-tap 也已零引用（见「与在线 Keymap Editor 共存」） |
@@ -181,7 +181,8 @@ snipe {
 ### 指点杆手感：官方出厂值
 
 手感是**指点杆自己的固件**决定的，不是 ZMK 决定的。三个关键参数住在指点杆的 NVRAM 里，
-本分支现在按官方值把它们钉死在 `config/include/mouse_tp.dtsi` 的 `&mouse_ps2 { ... }`：
+官方值记录在 `config/include/mouse_tp.dtsi` 的 `&mouse_ps2 { ... }` 里，但**默认全部注释掉**，
+以便 TP Set 层的 `&mms` 调参能从 flash 恢复、掉电保存：
 
 | 参数 | PS/2 命令 | 官方值 | 含义 |
 | --- | --- | --- | --- |
@@ -196,15 +197,16 @@ snipe {
 `drivers/input/mouse/trackpoint.c` 的 `TP_DEF_SENS` / `TP_DEF_SPEED` / `TP_DEF_INERTIA`，
 以及驱动模块的 `*_DEFAULT` 常量里 —— 三处独立一致，可以互证。
 
-**为什么必须显式写一遍，而不是「反正出厂值就在」**：规范对这三个值都带了同一句话 ——
+**为什么把这些值记下来**：规范对这三个值都带了同一句话 ——
 *"is not affected by a reset (x"FF") or set default (x"F6") command"*。它们**不受复位
 影响**，这是双刃的：一旦被改过（自己调过，或者模块被卖家刷过别的值），指点杆自己的
-开机复位也救不回来，只能靠显式写一次。写进 DT 之后每次开机都会重新烧一遍官方值，
-手感不会随时间漂掉。
+开机复位也救不回来，只能靠显式写一次。需要强制回到官方手感时，把 DT 里对应那行取消注释，
+每次开机就会重新烧一遍官方值。
 
-**代价（要知道）**：某个值一旦在 DT 里写死，驱动就不再从 flash 恢复它（开机日志会打
+**取舍**：某个值一旦在 DT 里取消注释，驱动就不再从 flash 恢复它（开机日志会打
 `Not restoring runtime settings ...`），于是用 TP Set 层调出来的值**只在本次开机内有效**。
-想持久调某个参数，把 DT 里对应那行删掉即可。
+本分支默认把三行都注释掉，就是为了让 `&mms` 调参能持久保存；想钉死某一项，
+取消注释那一行即可。
 
 另外两项也保持官方状态：
 
@@ -235,12 +237,13 @@ snipe {
 | 底排 `↑` / `→` | `U_MSS_TP_PT_D` / `U_MSS_TP_PT_I` | 按点选阈值 −1 / +1（默认 8） |
 
 改完 **60 秒**（`CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE`）才写 flash，这段时间断电等于白调。
-想永久固定就把值写进 `config/include/mouse_tp.dtsi` 的 `&mouse_ps2 { ... }`（本分支已经
-写好了官方值，见上一节）。
+写完之后重启会从 flash 恢复，调参即持久生效 —— 前提是 `config/include/mouse_tp.dtsi`
+里 `&mouse_ps2 { ... }` 的对应 `tp-*` 行保持注释（本分支默认如此）。反过来，若想每次
+开机都强制回官方值，把那一行取消注释即可（见上一节）。
 
 > 顺带纠正一个常见误解：按 `U_MSS_RESET` **不是**「回读到 DT 里写的值」，它是清掉 flash 里
 > 的运行时值、再把驱动源码里写死的 `*_DEFAULT` 常量（128 / 6 / 97 / 8）烧回指点杆。
-> 这组数字和本分支钉的官方值恰好相同，但来源不同 —— 你在 DT 里改成别的值之后，
+> 这组数字和官方出厂值恰好相同，但来源不同 —— 你在 DT 里取消注释并改成别的值之后，
 > `MS_RESET` 仍然只回默认常量。
 
 入口：TP 层（层 3）第 1 排第 1 键是 `&mo MOUSE_TP_SET`，生成 DT 里是 `&mo 0x4`。
@@ -363,7 +366,7 @@ make clean        # 删掉 build/
 | RGB status indicators (Caps/Num, BLE, layer) | ✅ ported back into this repo |
 | Scroll mode (former `&mmm`) | ✅ rebuilt on mainline `zmk,input-listener` per-layer overrides — hold a TP-layer key and move the stick; horizontal off, vertical swapped, 1/16 speed (see below) |
 | Snipe layer | ✅ layer 6, entered with `&mo SNIPE` on the TP layer's `Y` key; hold to drop the pointer to 1/4 speed (see below) |
-| TrackPoint feel | ✅ pinned to the IBM "TrackPoint System Version 4.0" factory values: sensitivity 128 / upper plateau speed 97 / negative inertia 6 (see "TrackPoint feel: the official (factory) values") |
+| TrackPoint feel | ✅ IBM "TrackPoint System Version 4.0" factory values (sensitivity 128 / upper plateau speed 97 / negative inertia 6) documented as comments in the DT, left unpinned by default so `&mms` tuning persists across reboots (see "TrackPoint feel: the official (factory) values") |
 | USB logging | ❌ off (USB exposes a single serial port — see caveats) |
 | TP Set layer (runtime TrackPoint tuning) | ✅ kept; entered with `&mo MOUSE_TP_SET` on the first key of the TP layer's top row. Fixes upstream's "upper plateau speed" increase key (see "The TP Set layer") |
 | Custom `macros` / hold-taps | ❌ removed — the online Keymap Editor does not understand `macros`, and the 15 hold-taps that referenced them had zero references left (see "Living with the online Keymap Editor") |
@@ -540,8 +543,10 @@ snipe {
 ### TrackPoint feel: the official (factory) values
 
 The feel comes from **the TrackPoint's own firmware**, not from ZMK. The three parameters
-that matter live in the TrackPoint's NVRAM, and this branch now pins them to the official
-values in `&mouse_ps2 { ... }` inside `config/include/mouse_tp.dtsi`:
+that matter live in the TrackPoint's NVRAM. Their official values are documented in
+`&mouse_ps2 { ... }` inside `config/include/mouse_tp.dtsi`, but **all three lines are
+commented out by default** so `&mms` adjustments from the TP Set layer are restored from
+flash and survive reboots:
 
 | Parameter | PS/2 command | Official value | Meaning |
 | --- | --- | --- | --- |
@@ -556,17 +561,17 @@ sections 2.4.19.3 / 2.4.19.4. The same numbers appear as `TP_DEF_SENS`
 / `TP_DEF_SPEED` / `TP_DEF_INERTIA` in Linux's `drivers/input/mouse/trackpoint.c` and as the
 driver module's `*_DEFAULT` constants — three independent places that agree.
 
-**Why they have to be written explicitly rather than trusting "the factory values are already
-in there"**: the spec says of all three that the value *"is not affected by a reset (x"FF") or
-set default (x"F6") command"*. That cuts both ways: the values survive a reset, so once they
-have been changed (by your own tuning, or by a vendor that re-flashed the module) the
-TrackPoint's own power-on reset cannot bring them back. Writing them from the device tree
-re-programmes the official values on every boot, so the feel cannot drift.
+**Why record them at all**: the spec says of all three that the value *"is not affected by a
+reset (x"FF") or set default (x"F6") command"*. That cuts both ways: the values survive a
+reset, so once they have been changed (by your own tuning, or by a vendor that re-flashed the
+module) the TrackPoint's own power-on reset cannot bring them back. Uncommenting the
+corresponding line in the DT re-programmes the official value on every boot.
 
 **The trade-off**: with a value present in the DT the driver no longer restores that setting
 from flash (boot logs `Not restoring runtime settings ...`), so anything you dial in from the
-TP Set layer lasts only until the next reboot. To tune a parameter for good, delete that one
-line from the DT.
+TP Set layer lasts only until the next reboot. This branch leaves all three lines commented
+out so `&mms` tuning persists; uncomment just the one line for a setting you want pinned to
+the official value.
 
 Two more things kept at their official state:
 
@@ -600,15 +605,18 @@ are `&none` — not `&trans` — so while the layer is held those keys are dead 
 | Bottom: `↑` / `→` | `U_MSS_TP_PT_D` / `U_MSS_TP_PT_I` | press-to-select threshold −1 / +1 (default 8) |
 
 Values are written to flash only after **60 s** (`CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE`),
-so cutting power inside that window loses the change. To pin values down instead,
-put them in `&mouse_ps2 { ... }` in `config/include/mouse_tp.dtsi` — this branch already
-does that with the official values, see the previous section.
+so cutting power inside that window loses the change. Once written, they are restored on
+boot and persist — as long as the matching `tp-*` line in `&mouse_ps2 { ... }` inside
+`config/include/mouse_tp.dtsi` stays commented out (the default in this branch). To force
+a setting back to the official value on every boot instead, uncomment that line (see the
+previous section).
 
 > One widespread misconception to clear up: `U_MSS_RESET` does **not** re-read the values
 > from the DT. It deletes the runtime settings from flash and writes the driver's
 > hard-coded `*_DEFAULT` constants (128 / 6 / 97 / 8) back to the TrackPoint. Those happen
-> to be the same numbers this branch pins, but they come from a different place — change the
-> DT to something else and `MS_RESET` still restores the default constants.
+> to be the same numbers as the official factory values, but they come from a different
+> place — put different numbers in the DT and `MS_RESET` still restores the default
+> constants.
 
 Entry point: the first key of the TP layer's top row is `&mo MOUSE_TP_SET` (`&mo 0x4` in
 the generated DT). `U_TOG_TP_SET` and `mo_ctrl_or_tp` are still defined but referenced by
