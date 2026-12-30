@@ -19,7 +19,7 @@ lives on the `studio` branch.
 | 指点杆（PS/2 TrackPoint） | ✅ 保留，UART PS/2 驱动 + 自动图层切换 |
 | 物理布局（Studio 预览必需） | ✅ 由 `config/info.json` 生成，46 键 |
 | RGB 状态指示灯（Caps/Num、BLE、图层） | ✅ 从 fork 移植回本仓库 |
-| 滚动模式（原 `&mmm`） | ✅ 用主线 `zmk,input-listener` 的按层重映射实现，按住 TP 层的键再推指点杆即可滚动；横向已关闭、垂直方向已对调、速度 1/16（见下） |
+| 滚动模式（原 `&mmm`） | ✅ 用主线 `zmk,input-listener` 的按层重映射实现，按住 TP 层的键再推指点杆即可滚动；横向已关闭、垂直方向已对调、速度 1/32（见下） |
 | Snipe 精调层 | ✅ 层 6，入口是 TP 层 `Y` 键的 `&mo SNIPE`，按住把指点杆降到 1/4 速（见下） |
 | 指点杆手感 | ✅ 官方出厂值（灵敏度 128 / 上平台速度 97 / 负惯性 6）作为注释写在 DT 里，默认不钉死，让 TP Set 层的 `&mms` 调参掉电保存（见「指点杆手感：官方出厂值」） |
 | USB 日志 | ❌ 已关闭（USB 只暴露一个串口，见「注意事项」） |
@@ -109,7 +109,7 @@ Kconfig 开关仍在 `boards/shields/alleindrach/Kconfig.defconfig` 里（fork �
        input-processors =
            <&zip_x_scaler 0 1>,                                // 把 X 乘 0 = 关掉横向滚动
            <&zip_xy_to_scroll_mapper>,                         // Y→滚轮（X→横向滚轮已失效）
-           <&zip_scroll_scaler 1 16>;                          // 16 格位移 = 1 格滚轮
+           <&zip_scroll_scaler 1 32>;                          // 32 格位移 = 1 格滚轮
    };
 
    snipe {
@@ -142,8 +142,8 @@ TP 层只在指点杆移动时才激活（150ms 超时），所以想不碰指�
 
 调节：
 
-* **滚动速度** —— `zip_scroll_scaler 1 16` 的第二个数越大滚得越慢（8 是原来的值，16 是现在
-  的一半，32 就更慢）。
+* **滚动速度** —— `zip_scroll_scaler 1 32` 的第二个数越大滚得越慢（8 是原来的值，16 是其
+  一半，32 是原来的 1/4、比 16 再慢一半）。
 * **滚动垂直方向** —— 现在是**没有** `zip_scroll_transform` 的状态，也就是「推上和滚上」相反。
   想换回相反方向，把 `&zip_scroll_transform (INPUT_TRANSFORM_Y_INVERT)` 加回 mapper 和
   scaler 之间即可（`zip_scroll_transform` 是取负，加/删它就是换方向）。
@@ -364,7 +364,7 @@ make clean        # 删掉 build/
 | TrackPoint (PS/2) | ✅ kept — UART PS/2 driver + automatic layer toggle |
 | Physical layout (required by Studio) | ✅ generated from `config/info.json`, 46 keys |
 | RGB status indicators (Caps/Num, BLE, layer) | ✅ ported back into this repo |
-| Scroll mode (former `&mmm`) | ✅ rebuilt on mainline `zmk,input-listener` per-layer overrides — hold a TP-layer key and move the stick; horizontal off, vertical swapped, 1/16 speed (see below) |
+| Scroll mode (former `&mmm`) | ✅ rebuilt on mainline `zmk,input-listener` per-layer overrides — hold a TP-layer key and move the stick; horizontal off, vertical swapped, 1/32 speed (see below) |
 | Snipe layer | ✅ layer 6, entered with `&mo SNIPE` on the TP layer's `Y` key; hold to drop the pointer to 1/4 speed (see below) |
 | TrackPoint feel | ✅ IBM "TrackPoint System Version 4.0" factory values (sensitivity 128 / upper plateau speed 97 / negative inertia 6) documented as comments in the DT, left unpinned by default so `&mms` tuning persists across reboots (see "TrackPoint feel: the official (factory) values") |
 | USB logging | ❌ off (USB exposes a single serial port — see caveats) |
@@ -461,7 +461,7 @@ How it works (all in `config/include/mouse_tp.dtsi`):
        input-processors =
            <&zip_x_scaler 0 1>,                                // X * 0 = horizontal off
            <&zip_xy_to_scroll_mapper>,                         // Y -> wheel (X half inert)
-           <&zip_scroll_scaler 1 16>;                          // 16 units of travel per notch
+           <&zip_scroll_scaler 1 32>;                          // 32 units of travel per notch
    };
 
    snipe {
@@ -497,8 +497,8 @@ stick first, hold `&lt 3 TAB` on the base layer to bring the TP layer up manuall
 
 Tuning:
 
-* **Speed** — the second number in `zip_scroll_scaler 1 16`: bigger is slower (8 was the
-  original value; 16 is half that, 32 is slower still).
+* **Speed** — the second number in `zip_scroll_scaler 1 32`: bigger is slower (8 was the
+  original value; 16 is half that, 32 is a quarter of it and twice as slow as 16).
 * **Vertical direction** — there is deliberately **no** `zip_scroll_transform` any more, so
   "push up" scrolls the opposite way from before. To swap it back, re-insert
   `&zip_scroll_transform (INPUT_TRANSFORM_Y_INVERT)` between the mapper and the scaler

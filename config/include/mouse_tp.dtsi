@@ -169,9 +169,10 @@
               // Stick travel per wheel notch. The fork used a 1-in-8 down-sample
               // of mouse reports; this is the proportional equivalent and keeps
               // the remainder, so slow movement still scrolls.
-              // 1/16 = twice as slow as the original 1/8.
+              // 1/32 = four times as slow as the original 1/8 (twice as slow
+              // as 1/16).
               // Raise the second number for slower scrolling, lower it for faster.
-              <&zip_scroll_scaler 1 16>;
+              <&zip_scroll_scaler 1 32>;
         };
 
         /*
